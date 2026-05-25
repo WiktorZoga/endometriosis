@@ -8,26 +8,27 @@ from tqdm import tqdm
 from src import config
 from src.transforms import get_val_transforms
 
-def generate_split_outputs(model, device, split_dir, output_dir, max_images=None):
+def generate_split_outputs(model, device, image_paths, output_dir, max_images=None):
     """
-    Cycles through the photos in the folder, generates a prediction, and saves a grid of 4 images.
+    Przyjmuje listę ścieżek do obrazków, generuje predykcję i zapisuje siatkę 4 zdjęć.
     Original | GT (Doctor) | Prediction | Mask on image
     """
     os.makedirs(output_dir, exist_ok=True)
     
-    image_files = [f for f in os.listdir(split_dir) if f.endswith('.jpg') and not f.startswith('mask_')]
-    
     if max_images is not None:
-        image_files = image_files[:max_images]
+        image_paths = image_paths[:max_images]
     
     transform = get_val_transforms()
 
-    print(f"Generating results for: {split_dir} -> {output_dir}")
+    print(f"[*] Generating results for {len(image_paths)} images -> {output_dir}")
     
-    for img_name in tqdm(image_files, desc="Processing images", leave=False):
-        img_path = os.path.join(split_dir, img_name)
-        mask_name = "mask_" + img_name.replace(".jpg", ".png")
-        mask_path = os.path.join(split_dir, mask_name)
+    for img_path in tqdm(image_paths, desc="Processing images", leave=False):
+        img_dir = os.path.dirname(img_path)
+        img_name = os.path.basename(img_path)
+        
+        # 1. Bezpieczne ładowanie nazw masek
+        safe_name = img_name.replace(".jpg", ".png").replace(".JPG", ".png")
+        mask_path = os.path.join(img_dir, f"mask_{safe_name}")
         
         image = cv2.imread(img_path)
         if image is None:
@@ -37,11 +38,14 @@ def generate_split_outputs(model, device, split_dir, output_dir, max_images=None
         transformed = transform(image=image_rgb)
         tensor_image = transformed["image"].unsqueeze(0).to(device)
         
+        # 2. Użycie globalnego THRESHOLD z configu
         with torch.no_grad():
             output = model(tensor_image)
-            pred_mask = (torch.sigmoid(output) > 0.5).float().cpu().squeeze().numpy()
+            pred_mask = (torch.sigmoid(output) > config.THRESHOLD).float().cpu().squeeze().numpy()
             
-        img_show = cv2.resize(image_rgb, config.IMAGE_SIZE)
+        # 3. Naprawa wymiarów dla OpenCV: config to (H, W), cv2 wymaga (W, H)
+        cv2_size = (config.IMAGE_SIZE[1], config.IMAGE_SIZE[0])
+        img_show = cv2.resize(image_rgb, cv2_size)
         img_overlay = img_show.copy()
         
         has_gt = os.path.exists(mask_path)
@@ -50,15 +54,15 @@ def generate_split_outputs(model, device, split_dir, output_dir, max_images=None
             fig, axes = plt.subplots(1, 4, figsize=(20, 5))
             
             true_mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
-            true_mask = cv2.resize(true_mask, config.IMAGE_SIZE)
+            true_mask = cv2.resize(true_mask, cv2_size)
             
             color_gt_mask = np.zeros_like(img_overlay)
-            color_gt_mask[true_mask == 255] = [0, 255, 0] # GREEN for Doctor
+            color_gt_mask[true_mask == 255] = [0, 255, 0] # ZIELONY dla Lekarza
             img_overlay = cv2.addWeighted(img_overlay, 1.0, color_gt_mask, 0.7, 0)
 
             pred_mask_uint8 = (pred_mask * 255).astype(np.uint8)
             color_pred_mask = np.zeros_like(img_overlay)
-            color_pred_mask[pred_mask_uint8 == 255] = [0, 0, 255] # BLUE for Model
+            color_pred_mask[pred_mask_uint8 == 255] = [0, 0, 255] # NIEBIESKI dla Modelu
             img_overlay = cv2.addWeighted(img_overlay, 1.0, color_pred_mask, 0.7, 0)
             
             axes[0].imshow(img_show)
@@ -68,14 +72,14 @@ def generate_split_outputs(model, device, split_dir, output_dir, max_images=None
             axes[2].imshow(pred_mask, cmap='gray')
             axes[2].set_title("Model prediction")
             axes[3].imshow(img_overlay)
-            axes[3].set_title("Masks (GT=green, Model=blue)")
+            axes[3].set_title("Masks (GT=Green, Model=Blue)")
 
         else:
             fig, axes = plt.subplots(1, 3, figsize=(15, 5))
             
             pred_mask_uint8 = (pred_mask * 255).astype(np.uint8)
             color_pred_mask = np.zeros_like(img_overlay)
-            color_pred_mask[pred_mask_uint8 == 255] = [0, 0, 255] # BLUE
+            color_pred_mask[pred_mask_uint8 == 255] = [0, 0, 255] # NIEBIESKI
             img_overlay = cv2.addWeighted(img_overlay, 1.0, color_pred_mask, 0.7, 0)
             
             axes[0].imshow(img_show)
@@ -93,7 +97,7 @@ def generate_split_outputs(model, device, split_dir, output_dir, max_images=None
         plt.close(fig) 
 
 def plot_learning_curves(history, save_path=None):
-    """Plot Loss, Dice i IoU."""
+    """Plot Loss, Dice and IoU."""
     epochs = range(1, len(history["train_loss"]) + 1)
     fig, axes = plt.subplots(1, 2, figsize=(15, 5))
 
@@ -113,4 +117,4 @@ def plot_learning_curves(history, save_path=None):
 
     if save_path:
         plt.savefig(save_path, bbox_inches='tight')
-    plt.show()
+    plt.close(fig)

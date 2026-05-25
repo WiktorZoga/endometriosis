@@ -8,3 +8,7 @@ albumentations
 segmentation_models_pytorch
 ipykernel
 monai
+ultralytics
+wandb
+scikit-learn
+einops

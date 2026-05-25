@@ -3,6 +3,8 @@ import random
 import numpy as np
 import torch
 import matplotlib.pyplot as plt
+from datetime import datetime
+
 
 def set_seed(seed=2137):
     random.seed(seed)
@@ -29,3 +31,9 @@ def calculate_metrics(pred, target):
     iou = intersection / (union + 1e-8)
     
     return dice, iou
+
+def get_run_dir(base_output="outputs"):
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    run_dir = os.path.join(base_output, f"run_{timestamp}")
+    os.makedirs(run_dir, exist_ok=True)
+    return run_dir, timestamp

@@ -19,3 +19,9 @@ STD = [0.229, 0.224, 0.225]
 
 BASELINE_WEIGHTS = os.path.join(OUTPUT_DIR, "best_baseline.pth")
 SWIN_WEIGHTS = os.path.join(OUTPUT_DIR, "best_swin.pth")
+
+
+EPOCHS = 1
+N_FOLDS = 3
+BATCH_SIZE = 64
+LEARNING_RATE = 1e-4
