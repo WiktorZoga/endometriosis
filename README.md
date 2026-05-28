@@ -1,21 +1,25 @@
 # Endometriosis Segmentation Project
 
-Deep learning pipeline for segmenting endometriosis lesions in laparoscopic images using U-Net and Swin-UNETR.
+An automated segmentation system for endometriosis lesions in laparoscopic images, leveraging state-of-the-art architectures including U-Net, U-Net++, and Swin-UNETR.
 
 ## 1. Installation
-Install the required dependencies:
+1. Clone the repository.
+2. Create a virtual environment: `python -m venv .venv`.
+3. Activate the environment and install dependencies:
 ```bash
 pip install -r requirements.txt
+
 ```
 
 ## 2. Project Structure
-* src/: Core logic (config, models, dataset, engine, transforms, visualization).
-
-* scripts/: Executable scripts for training and evaluation.
-
-* notebooks/: Jupyter notebooks for experiments.
-
-* outputs/: Saved models, logs, and visualization results.
+```text
+├── configs/          # Experiment configurations (YAML)
+├── data/             # Training and test datasets
+├── notebooks/        # Analytical notebooks and showcase
+├── scripts/          # Execution engines (train, evaluate, inference)
+├── src/              # Source code library (dataset, models, engine)
+└── outputs/          # Logs, model weights, and visualization plots
+```
 
 ## 3. Data Preparation
 Setup your .env file with ROBOFLOW_API_KEY. Then, download and process the GLENDA dataset:
@@ -24,38 +28,48 @@ python scripts/prepare_dataset.py
 ```
 
 ## 4. Training
-You can train the model using either the CLI script (recommended for performance) or the provided notebook.
 
-### Option A: Command Line (Recommended)
-Train with built-in Early Stopping and automatic history logging:
+Use the `train.py` script to execute the training process with K-Fold cross-validation:
+
 ```bash
-python scripts/train.py
-```
+python scripts/train.py --config default.yaml
 
-### Option B: Jupyter Notebook
-Run the interactive baseline experiment:
+```
+where `default.yaml` is a name of your config file inside `configs/`.
+
+### 5. Evaluation
+
+After training, evaluate the ensemble of models on the test dataset:
+
 ```bash
-notebooks/01_baseline_experiment.ipynb
+python scripts/evaluate.py --run_dir outputs/run_TIMESTAMP --config default.yaml
 ```
+### 6. Visualization
 
-## 5. Evaluation and Visualization
-After training, evaluate the model on the test set and generate visual overlays:
+Generate overlays for visual verification of model predictions:
 
-Quantitative Evaluation (Metrics)
 ```bash
-python scripts/evaluate.py
+python scripts/visualize_results.py --run_dir outputs/run_TIMESTAMP --fold 1
+
 ```
-
-Qualitative Visualization (Overlays)
-```bash
-python scripts/visualize_results.py
-```
-
-Check *outputs/test_results/* for side-by-side comparisons (Original, GT, Prediction, Overlay).
-
+where fold is a index of K-Fold you want to visualize.
 
 ## 6. Inference
 Perform segmentation on a single image:
 ```bash
 python main.py --image path/to/image.jpg --model unet
 ```
+
+## 📊 Research Methodology
+
+This project employs a systematic approach to medical image analysis:
+
+* **Augmentations**: Techniques such as `HorizontalFlip`, `Rotate`, and `CoarseDropout` are utilized to improve model generalizability.
+* **Cross-Validation**: K-Fold CV mitigates overfitting and provides a statistical variance estimate (Mean ± Std), which is critical for small medical datasets.
+
+## 🏆 Project Status
+
+* [x] K-Fold pipeline integration.
+* [x] U-Net++ architecture support.
+* [x] Swin-UNETR implementation.
+* [ ] Hyperparameter tuning automation (via W&B Sweeps).

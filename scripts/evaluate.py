@@ -10,6 +10,7 @@ from torch.utils.data import DataLoader
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src import config
+from src.config_loader import load_config
 from src.transforms import get_val_transforms
 from src.dataset import GlendaDataset
 from src.models import get_model
@@ -19,14 +20,31 @@ from src.losses import get_criterion
 
 def main():
     parser = argparse.ArgumentParser(description="Evaluate a trained model or K-Fold ensemble")
+
+    parser.add_argument("--config", type=str, default="default.yaml", help="Name of config file inside ./configs/")
     parser.add_argument("--run_dir", type=str, required=True, help="Path to the training run directory")
-    parser.add_argument("--model", type=str, default="unet", help="Model architecture (unet/swin)")
+    
+    # Model parameters
+    parser.add_argument("--model", type=str, default=None, help="Model name (unet, unet++, swin)")
+    
+    parser.add_argument("--criterion", type=str, default=None, help="Loss functions (e.g. dice)")
+    
     args = parser.parse_args()
+
+    cfg = load_config(f"{config.ROOT_DIR}/configs/{args.config}")
+
+    updates = {
+        "model": ("model", "name"),
+        "criterion": ("training", "criterion"),
+    }
+
+    for arg_name, (section, key) in updates.items():
+        val = getattr(args, arg_name)
+        if val is not None:
+            cfg[section][key] = val
 
     device = get_device()
     print(f"[*] Running evaluation on: {device}")
-
-    # Data loading (Zbiór testowy jest ZAWSZE ten sam, co chroni naszą ewaluację)
 
     test_images = glob.glob(os.path.join(config.DATA_DIR, "test", "*.jpg"))
 
@@ -38,8 +56,8 @@ def main():
     print(f"[*] Loaded {len(test_ds)} test images.")
 
     # Smart model resolution (Single vs K-Fold)
-    single_model_path = os.path.join(args.run_dir, f"best_{args.model}.pth")
-    fold_models = sorted(glob.glob(os.path.join(args.run_dir, f"best_{args.model}_fold_*.pth")))
+    single_model_path = os.path.join(args.run_dir, f"best_{cfg['model']['name']}.pth")
+    fold_models = sorted(glob.glob(os.path.join(args.run_dir, f"best_{cfg['model']['name']}_fold_*.pth")))
 
     if os.path.exists(single_model_path):
         weights_list = [single_model_path]
@@ -51,7 +69,7 @@ def main():
         print(f"[-] ERROR: No weights found in {args.run_dir}")
         return
 
-    criterion = get_criterion(name='dice') # Ewaluujemy czystym Dicem dla przejrzystości
+    criterion = get_criterion(criterion_name=cfg['training']['criterion']) 
     
     dice_scores = []
     iou_scores = []
@@ -59,22 +77,22 @@ def main():
     print("[*] Testing model(s)...")
     for weight_path in weights_list:
         print(f"\n[*] Evaluating weights: {os.path.basename(weight_path)}")
-        model = get_model(args.model).to(device)
+        model = get_model(cfg['model']['name']).to(device)
         model.load_state_dict(torch.load(weight_path, map_location=device))
         model.eval()
 
         test_loss, test_dice, test_iou = evaluate(model, test_loader, criterion, device)
-        dice_scores.append(test_dice)
-        iou_scores.append(test_iou)
+        dice_scores.append(test_dice.detach().cpu())
+        iou_scores.append(test_iou.detach().cpu())
         
         print(f"    -> Loss: {test_loss:.4f} | Dice: {test_dice:.4f} | IoU: {test_iou:.4f}")
 
     # Statystyki końcowe
     print("\n" + "="*50)
-    print("FINAL RESULTS ON TEST DATASET 🏆")
+    print("FINAL RESULTS ON TEST DATASET")
     print("="*50)
     print(f"Run Directory: {args.run_dir}")
-    print(f"Model: {args.model.upper()}")
+    print(f"Model: {cfg['model']['name'].upper()}")
     
     if len(weights_list) > 1:
         print(f"Average Test Dice: {np.mean(dice_scores):.4f} ± {np.std(dice_scores):.4f}")

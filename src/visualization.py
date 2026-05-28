@@ -8,6 +8,12 @@ from tqdm import tqdm
 from src import config
 from src.transforms import get_val_transforms
 
+def apply_mask_overlay(image, mask, color, alpha=0.7):
+    overlay = image.copy()
+    mask_indices = mask > 0
+    overlay[mask_indices] = (1 - alpha) * overlay[mask_indices] + alpha * np.array(color)
+    return overlay
+
 def generate_split_outputs(model, device, image_paths, output_dir, max_images=None):
     """
     Przyjmuje listę ścieżek do obrazków, generuje predykcję i zapisuje siatkę 4 zdjęć.

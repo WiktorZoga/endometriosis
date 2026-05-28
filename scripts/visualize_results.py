@@ -8,6 +8,7 @@ import argparse
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src import config
+from src.config_loader import load_config
 from src.models import get_model
 from src.utils import get_device
 from src.visualization import plot_learning_curves, generate_split_outputs
@@ -45,21 +46,24 @@ def run_visualization(run_dir, model_name, target_fold):
     )
     print(f"[+] Generated overlay images in {test_results_path}")
 
-    # Plot history (if exists - W&B usually handles this now, but we keep fallback for older runs)
-    history_path = os.path.join(run_dir, "history.json")
-    if os.path.exists(history_path):
-        with open(history_path, 'r') as f:
-            history = json.load(f)
-        plot_learning_curves(history, save_path=os.path.join(run_dir, "learning_curves.png"))
-        print(f"[+] Learning curves saved in {run_dir}")
-    else:
-        print("[*] Note: No history.json found (likely using Weights & Biases for tracking). Skipping local plot.")
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Visualize model results and curves")
     parser.add_argument("--run_dir", type=str, required=True, help="Path to the training run directory")
-    parser.add_argument("--model", type=str, default="unet", help="Model architecture (unet/swin)")
+    parser.add_argument("--config", type=str, default="default.yaml", help="name of config file in ./configs/")
+    parser.add_argument("--model", type=str, default=None, help="Model name (unet, unet++, swin)")
     parser.add_argument("--fold", type=int, default=1, help="Which fold to use for visualization if K-Fold (default: 1)")
     args = parser.parse_args()
+
+    updates = {
+        "model": ("model", "name"),
+    }
+
+    cfg = load_config(f"{config.ROOT_DIR}/configs/{args.config}")
+
+    for arg_name, (section, key) in updates.items():
+        val = getattr(args, arg_name)
+        if val is not None:
+            cfg[section][key] = val
+
     
-    run_visualization(args.run_dir, args.model, args.fold)
+    run_visualization(args.run_dir, cfg['model']['name'], args.fold)

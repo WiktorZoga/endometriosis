@@ -5,6 +5,10 @@ Glenda-1/
 
 */__pycache__
 
-outputs
+wandb/
+
+outputs/
 
 *.pth
+
+.DS_Store
