@@ -12,3 +12,4 @@ ultralytics
 wandb
 scikit-learn
 einops
+pandas

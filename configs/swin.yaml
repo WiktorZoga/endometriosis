@@ -1,0 +1,18 @@
+model:
+  name: "swin"
+  encoder: "swin_vit"
+  num_classes: 1
+  theshold: 0.5
+
+training:
+  batch_size: 4        
+  epochs: 60           
+  lr: 0.00005          
+  n_folds: 5
+  seed: 42
+  criterion: "dice"
+  weight_decay: 0.00005 
+
+data:
+  image_size: [256, 256]
+  in_channels: 3

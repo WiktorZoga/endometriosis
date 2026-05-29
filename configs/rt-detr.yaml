@@ -1,0 +1,18 @@
+model:
+  name: "rt-detr" 
+  encoder: "resnet34"
+  num_classes: 1
+  theshold: 0.5
+
+training:
+  batch_size: 8
+  epochs: 20
+  lr: 0.0001
+  n_folds: 5
+  seed: 42
+  criterion: "dice"
+  weight_decay: 0.00001
+
+data:
+  image_size: [256, 256]
+  in_channels: 3

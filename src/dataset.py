@@ -39,7 +39,10 @@ class GlendaDataset(Dataset):
             image, mask = augmented['image'], augmented['mask']
         
         # 3. Konwersja maski na tensor tutaj!
-        mask = torch.tensor(mask, dtype=torch.float32)
+        if isinstance(mask, torch.Tensor):
+            mask = mask.clone().detach().float()
+        else:
+            mask = torch.from_numpy(mask).float()
         if mask.ndim == 2:
             mask = mask.unsqueeze(0)
             
