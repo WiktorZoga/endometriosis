@@ -119,7 +119,7 @@ def main():
 
             if val_dice > best_val_dice:
                 best_val_dice = val_dice
-                # Zapisujemy wagi z najlepszego foldu (dla inference)
+                # Save weights from the best fold (for inference)
                 save_path = os.path.join(run_dir, f"best_{cfg['model']['name']}_fold_{fold+1}.pth")
                 os.makedirs(os.path.dirname(save_path), exist_ok=True)
                 torch.save(model.state_dict(), save_path)
@@ -128,10 +128,10 @@ def main():
         print(f"[*] Fold {fold+1} Finished. Best Dice: {best_val_dice:.4f}")
         wandb.finish()
 
-    # Raport końcowy na końcu skryptu
+    # Final report at the end of the script
     avg_dice = sum(fold_results) / len(fold_results)
     print("\n" + "="*40)
-    print(f"CROSS-VALIDATION RESULTS ({cfg['model']['name'].upper()})")
+    print("CROSS-VALIDATION RESULTS ({cfg['model']['name'].upper()})")
     for i, res in enumerate(fold_results):
         print(f"Fold {i+1}: Dice = {res:.4f}")
     print(f"AVERAGE DICE: {avg_dice:.4f}")

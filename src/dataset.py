@@ -15,14 +15,12 @@ class GlendaDataset(Dataset):
     def __getitem__(self, idx):
         img_path = self.image_paths[idx]
         
-        # 1. Zabezpieczenie przed błędną ścieżką
         if not os.path.exists(img_path):
-            raise FileNotFoundError(f"Brak pliku: {img_path}")
+            raise FileNotFoundError(f"Not Found: {img_path}")
 
         image = cv2.imread(img_path)
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
-        # 2. Bezpieczne szukanie maski
         img_dir = os.path.dirname(img_path)
         img_name = os.path.basename(img_path)
         name_no_ext = os.path.splitext(img_name)[0]
@@ -38,7 +36,6 @@ class GlendaDataset(Dataset):
             augmented = self.transform(image=image, mask=mask)
             image, mask = augmented['image'], augmented['mask']
         
-        # 3. Konwersja maski na tensor tutaj!
         if isinstance(mask, torch.Tensor):
             mask = mask.clone().detach().float()
         else:

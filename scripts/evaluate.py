@@ -6,7 +6,6 @@ import argparse
 import numpy as np
 from torch.utils.data import DataLoader
 
-# Add project root to path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src import config
@@ -19,88 +18,89 @@ from src.utils import get_device
 from src.losses import get_criterion
 
 def main():
-    parser = argparse.ArgumentParser(description="Evaluate a trained model or K-Fold ensemble")
-
-    parser.add_argument("--config", type=str, default="default.yaml", help="Name of config file inside ./configs/")
-    parser.add_argument("--run_dir", type=str, required=True, help="Path to the training run directory")
-    
-    # Model parameters
-    parser.add_argument("--model", type=str, default=None, help="Model name (unet, unet++, swin)")
-    
-    parser.add_argument("--criterion", type=str, default=None, help="Loss functions (e.g. dice)")
-    
+    parser = argparse.ArgumentParser(description="Model evaluation on test dataset")
+    parser.add_argument("--config", type=str, default="default.yaml", help="Name of configuration file at ./configs/")
+    parser.add_argument("--mode", type=str, choices=["folds", "single"], required=True, help="Folds or single .pth")
+    parser.add_argument("--run_dir", type=str, default=None, help="Run directory cross validation weights: best_*_fold_*.pth")
+    parser.add_argument("--weights_path", type=str, default=None, help="Path to single .pth")
+    parser.add_argument("--model", type=str, default=None, help="Model name")
     args = parser.parse_args()
 
+    if args.mode == "folds" and not args.run_dir:
+        parser.error("[!] '--mode folds' requires the '--run_dir' parameter.")
+    if args.mode == "single" and not args.weights_path:
+        parser.error("[!] '--mode single' requires a direct path to the weights file via '--weights_path'.")
+
     cfg = load_config(f"{config.ROOT_DIR}/configs/{args.config}")
-
-    updates = {
-        "model": ("model", "name"),
-        "criterion": ("training", "criterion"),
-    }
-
-    for arg_name, (section, key) in updates.items():
-        val = getattr(args, arg_name)
-        if val is not None:
-            cfg[section][key] = val
+    if args.model:
+        cfg['model']['name'] = args.model
 
     device = get_device()
-    print(f"[*] Running evaluation on: {device}")
+    print(f"[*] Evaluation mode: {args.mode.upper()} | Device: {device}")
 
-    test_images = glob.glob(os.path.join(config.DATA_DIR, "test", "*.jpg"))
+    test_files = glob.glob(os.path.join(config.DATA_DIR, "test", "*.jpg"))
+    if not test_files:
+        raise FileNotFoundError(f"[!] No images found in test directory: {config.DATA_DIR}/test")
+        
+    test_dataset = GlendaDataset(test_files, transform=get_val_transforms())
+    test_loader = DataLoader(test_dataset, batch_size=cfg['training']['batch_size'], shuffle=False)
+    print(f"[+] Loaded {len(test_files)} test samples.")
 
-    test_ds = GlendaDataset(
-        test_images, 
-        transform=get_val_transforms()
-    )
-    test_loader = DataLoader(test_ds, batch_size=8, shuffle=False)
-    print(f"[*] Loaded {len(test_ds)} test images.")
+    criterion = get_criterion(cfg['training']['criterion']) 
+    model_name = cfg['model']['name'].lower().strip()
 
-    # Smart model resolution (Single vs K-Fold)
-    single_model_path = os.path.join(args.run_dir, f"best_{cfg['model']['name']}.pth")
-    fold_models = sorted(glob.glob(os.path.join(args.run_dir, f"best_{cfg['model']['name']}_fold_*.pth")))
-
-    if os.path.exists(single_model_path):
-        weights_list = [single_model_path]
-        print("[*] Single model run detected.")
-    elif fold_models:
-        weights_list = fold_models
-        print(f"[*] K-Fold ensemble detected ({len(weights_list)} folds).")
+    weights_to_test = []
+    if args.mode == "folds":
+        weights_to_test = sorted(glob.glob(os.path.join(args.run_dir, f"best_{model_name}_fold_*.pth")))
+        if not weights_to_test:
+            raise FileNotFoundError(f"[!] No weights files found for model '{model_name}' in directory: {args.run_dir}")
+        print(f"[+] Found {len(weights_to_test)} folds in directory for sequential evaluation.")
     else:
-        print(f"[-] ERROR: No weights found in {args.run_dir}")
-        return
+        if not os.path.exists(args.weights_path):
+            raise FileNotFoundError(f"[!] The specified weights file does not exist: {args.weights_path}")
+        weights_to_test = [args.weights_path]
 
-    criterion = get_criterion(criterion_name=cfg['training']['criterion']) 
-    
     dice_scores = []
     iou_scores = []
 
-    print("[*] Testing model(s)...")
-    for weight_path in weights_list:
-        print(f"\n[*] Evaluating weights: {os.path.basename(weight_path)}")
-        model = get_model(cfg['model']['name']).to(device)
-        model.load_state_dict(torch.load(weight_path, map_location=device))
-        model.eval()
+    with torch.no_grad():
+        for weight_path in weights_to_test:
+            print(f"\n[*] Running evaluation for weights: {os.path.basename(weight_path)}")
+            
+            state_dict = torch.load(weight_path, map_location='cpu')
+            first_key = list(state_dict.keys())[0] if state_dict.keys() else ""
+            
+            if first_key.startswith("models."):
+                print("    -> [Ensemble Detected] Building model ensemble structure...")
+                from src.models import SegmentationEnsemble
+                model = SegmentationEnsemble(model_name=cfg['model']['name'], num_folds=5).to(device)
+            else:
+                model = get_model(cfg['model']['name']).to(device)
 
-        test_loss, test_dice, test_iou = evaluate(model, test_loader, criterion, device)
-        dice_scores.append(test_dice.detach().cpu())
-        iou_scores.append(test_iou.detach().cpu())
-        
-        print(f"    -> Loss: {test_loss:.4f} | Dice: {test_dice:.4f} | IoU: {test_iou:.4f}")
+            model.load_state_dict(state_dict)
+            model.eval()
 
-    # Statystyki końcowe
+            test_loss, test_dice, test_iou = evaluate(model, test_loader, criterion, device)
+            
+            if hasattr(test_dice, 'item'): test_dice = test_dice.item()
+            if hasattr(test_iou, 'item'): test_iou = test_iou.item()
+            
+            dice_scores.append(test_dice)
+            iou_scores.append(test_iou)
+            print(f"    -> Results: Loss = {test_loss:.4f} | Dice = {test_dice:.4f} | IoU = {test_iou:.4f}")
+
     print("\n" + "="*50)
-    print("FINAL RESULTS ON TEST DATASET")
+    print(" TEST DATASET METRICS SUMMARY")
     print("="*50)
-    print(f"Run Directory: {args.run_dir}")
-    print(f"Model: {cfg['model']['name'].upper()}")
-    
-    if len(weights_list) > 1:
-        print(f"Average Test Dice: {np.mean(dice_scores):.4f} ± {np.std(dice_scores):.4f}")
-        print(f"Average Test IoU:  {np.mean(iou_scores):.4f} ± {np.std(iou_scores):.4f}")
+    print(f"Model: {model_name.upper()}")
+    if args.mode == "folds":
+        print(f"Mean Dice (from 5 folds):  {np.mean(dice_scores):.4f} ± {np.std(dice_scores):.4f}")
+        print(f"Mean IoU:          {np.mean(iou_scores):.4f} ± {np.std(iou_scores):.4f}")
     else:
-        print(f"Test Dice Score: {dice_scores[0]:.4f}")
-        print(f"Test IoU Score:  {iou_scores[0]:.4f}")
-    print("="*50 + "\n")
+        print(f"Evaluated file:           {os.path.basename(args.weights_path)}")
+        print(f"Final Dice Score:         {dice_scores[0]:.4f}")
+        print(f"Final IoU:        {iou_scores[0]:.4f}")
+    print("="*50)
 
 if __name__ == "__main__":
     main()
