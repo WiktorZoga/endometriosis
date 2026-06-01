@@ -10,4 +10,4 @@ def get_criterion(criterion_name='dice'):
             return 0.5 * dice(outputs, masks) + 0.5 * focal(outputs, masks)
         return combined
     else:
-        raise ValueError(f"Nieznany typ loss: {criterion_name}")
+        raise ValueError(f"Unknown loss type: {criterion_name}")

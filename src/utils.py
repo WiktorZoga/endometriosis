@@ -20,7 +20,6 @@ def get_run_dir():
     return os.path.join("outputs", f"run_{timestamp}"), timestamp
 
 def calculate_metrics(outputs, masks, threshold=0.5):
-    """Oblicza Dice i IoU po zastosowaniu progu."""
     outputs = (torch.sigmoid(outputs) > threshold).float()
     masks = (masks > 0.5).float()
     

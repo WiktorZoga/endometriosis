@@ -16,7 +16,7 @@ def apply_mask_overlay(image, mask, color, alpha=0.7):
 
 def generate_split_outputs(model, device, image_paths, output_dir, max_images=None):
     """
-    Przyjmuje listę ścieżek do obrazków, generuje predykcję i zapisuje siatkę 4 zdjęć.
+    Takes a list of image paths, generates the prediction, and saves a 4-image grid.
     Original | GT (Doctor) | Prediction | Mask on image
     """
     os.makedirs(output_dir, exist_ok=True)
@@ -32,7 +32,7 @@ def generate_split_outputs(model, device, image_paths, output_dir, max_images=No
         img_dir = os.path.dirname(img_path)
         img_name = os.path.basename(img_path)
         
-        # 1. Bezpieczne ładowanie nazw masek
+        # 1. Securely load mask names
         safe_name = img_name.replace(".jpg", ".png").replace(".JPG", ".png")
         mask_path = os.path.join(img_dir, f"mask_{safe_name}")
         
@@ -44,12 +44,12 @@ def generate_split_outputs(model, device, image_paths, output_dir, max_images=No
         transformed = transform(image=image_rgb)
         tensor_image = transformed["image"].unsqueeze(0).to(device)
         
-        # 2. Użycie globalnego THRESHOLD z configu
+        # 2. Use global THRESHOLD from config
         with torch.no_grad():
             output = model(tensor_image)
             pred_mask = (torch.sigmoid(output) > config.THRESHOLD).float().cpu().squeeze().numpy()
             
-        # 3. Naprawa wymiarów dla OpenCV: config to (H, W), cv2 wymaga (W, H)
+        # 3. Fix dimensions for OpenCV: config is (H, W), cv2 requires (W, H)
         cv2_size = (config.IMAGE_SIZE[1], config.IMAGE_SIZE[0])
         img_show = cv2.resize(image_rgb, cv2_size)
         img_overlay = img_show.copy()
@@ -63,12 +63,12 @@ def generate_split_outputs(model, device, image_paths, output_dir, max_images=No
             true_mask = cv2.resize(true_mask, cv2_size)
             
             color_gt_mask = np.zeros_like(img_overlay)
-            color_gt_mask[true_mask == 255] = [0, 255, 0] # ZIELONY dla Lekarza
+            color_gt_mask[true_mask == 255] = [0, 255, 0] # GREEN for Doctor
             img_overlay = cv2.addWeighted(img_overlay, 1.0, color_gt_mask, 0.7, 0)
 
             pred_mask_uint8 = (pred_mask * 255).astype(np.uint8)
             color_pred_mask = np.zeros_like(img_overlay)
-            color_pred_mask[pred_mask_uint8 == 255] = [0, 0, 255] # NIEBIESKI dla Modelu
+            color_pred_mask[pred_mask_uint8 == 255] = [0, 0, 255] # BLUE for Model
             img_overlay = cv2.addWeighted(img_overlay, 1.0, color_pred_mask, 0.7, 0)
             
             axes[0].imshow(img_show)
@@ -85,7 +85,7 @@ def generate_split_outputs(model, device, image_paths, output_dir, max_images=No
             
             pred_mask_uint8 = (pred_mask * 255).astype(np.uint8)
             color_pred_mask = np.zeros_like(img_overlay)
-            color_pred_mask[pred_mask_uint8 == 255] = [0, 0, 255] # NIEBIESKI
+            color_pred_mask[pred_mask_uint8 == 255] = [0, 0, 255] # BLUE
             img_overlay = cv2.addWeighted(img_overlay, 1.0, color_pred_mask, 0.7, 0)
             
             axes[0].imshow(img_show)
