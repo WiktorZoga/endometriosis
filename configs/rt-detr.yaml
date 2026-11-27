@@ -1,6 +1,8 @@
 model:
-  name: "rt-detr" 
-  encoder: "resnet34"
+  # Legacy name. src/models.py builds a ResNet-50 encoder plus a convolutional
+  # multi-scale decoder. It does not build RT-DETR. The encoder field is not read.
+  name: "rt-detr"
+  encoder: "resnet50"
   num_classes: 1
   theshold: 0.5
 

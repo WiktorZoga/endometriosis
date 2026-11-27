@@ -96,8 +96,9 @@ def main():
         train_ds = GlendaDataset(train_imgs, transform=get_train_transforms())
         val_ds = GlendaDataset(val_imgs, transform=get_val_transforms())
 
-        train_loader = DataLoader(train_ds, batch_size=8, shuffle=True)
-        val_loader = DataLoader(val_ds, batch_size=8, shuffle=False)
+        batch_size = cfg["training"]["batch_size"]
+        train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
+        val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
 
         model = get_model(cfg['model']['name']).to(device)
         criterion = get_criterion(criterion_name=cfg['training']['criterion'])
@@ -131,7 +132,7 @@ def main():
     # Final report at the end of the script
     avg_dice = sum(fold_results) / len(fold_results)
     print("\n" + "="*40)
-    print("CROSS-VALIDATION RESULTS ({cfg['model']['name'].upper()})")
+    print(f"CROSS-VALIDATION RESULTS ({cfg['model']['name'].upper()})")
     for i, res in enumerate(fold_results):
         print(f"Fold {i+1}: Dice = {res:.4f}")
     print(f"AVERAGE DICE: {avg_dice:.4f}")

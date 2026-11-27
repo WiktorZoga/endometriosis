@@ -73,7 +73,13 @@ def main():
             if first_key.startswith("models."):
                 print("    -> [Ensemble Detected] Building model ensemble structure...")
                 from src.models import SegmentationEnsemble
-                model = SegmentationEnsemble(model_name=cfg['model']['name'], num_folds=5).to(device)
+                fold_indices = [
+                    int(key.split(".")[1])
+                    for key in state_dict
+                    if key.startswith("models.") and key.split(".")[1].isdigit()
+                ]
+                num_folds = max(fold_indices) + 1 if fold_indices else 5
+                model = SegmentationEnsemble(model_name=cfg['model']['name'], num_folds=num_folds).to(device)
             else:
                 model = get_model(cfg['model']['name']).to(device)
 
@@ -94,7 +100,7 @@ def main():
     print("="*50)
     print(f"Model: {model_name.upper()}")
     if args.mode == "folds":
-        print(f"Mean Dice (from 5 folds):  {np.mean(dice_scores):.4f} ± {np.std(dice_scores):.4f}")
+        print(f"Mean Dice (from {len(dice_scores)} folds):  {np.mean(dice_scores):.4f} ± {np.std(dice_scores):.4f}")
         print(f"Mean IoU:          {np.mean(iou_scores):.4f} ± {np.std(iou_scores):.4f}")
     else:
         print(f"Evaluated file:           {os.path.basename(args.weights_path)}")

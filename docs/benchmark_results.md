@@ -26,7 +26,8 @@ cleanup and were not rerun.
 | Custom ResNet-50 multi-scale model | 5-fold ensemble | 0.5190 | 0.3609 | 140.77 M | 538.7 MB | 97.1 ms |
 
 The existing benchmark script computes Dice and IoU using the test loader and
-reports averages of batch-level metrics. Its latency values are measurements
-for the local execution environment and should not be interpreted as portable
-hardware benchmarks. Only two SwinUNETR fold checkpoints were available for
-the recorded local ensemble.
+reports averages of batch-level metrics. Each model's YAML batch size is used,
+so U-Net (batch 64) and SwinUNETR (batch 4) do not share one aggregation on
+the 38-image test set. The latency loop does not synchronize the device, and
+the hardware was not recorded. These values were not recomputed. Only two
+SwinUNETR fold checkpoints were available for the recorded local ensemble.

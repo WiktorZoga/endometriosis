@@ -69,7 +69,7 @@ def get_model(model_name):
         )
     
     elif model_name in ['rt-detr', 'rt_detr', 'rtdetr']:
-        print("[*] Building hybrid RT-DETR-L encoder (ResNet Feature Extractor)...")
+        print("[*] Building ResNet-50 multi-scale segmenter (legacy config name: rt-detr).")
         rtdetr_backbone = timm.create_model(
             'resnet50',  
             pretrained=True, 

@@ -15,8 +15,10 @@ class ConvBlock(nn.Module):
 
 class RTDETRSegmentationHead(nn.Module):
     """
-    Decoder that combines multi-level feature maps from RT-DETR (Transformer Encoder)
-    and maps them directly to a binary segmentation mask.
+    Convolutional decoder over three ResNet feature maps.
+
+    The class name is legacy. This head is not an RT-DETR transformer decoder
+    and it does not use object queries.
     """
     def __init__(self, feature_channels, num_classes=1, target_size=(256, 256)):
         super().__init__()

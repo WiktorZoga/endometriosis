@@ -33,6 +33,8 @@ The model factory in `src/models.py` exposes:
 - **SwinUNETR** from MONAI with `feature_size=24` and a binary output head.
 - **Custom ResNet-50 multi-scale segmentation model (`rt-detr` legacy name)**. It uses ResNet-50 feature maps at multiple scales and a convolutional fusion decoder. Despite the legacy name, it does not implement the RT-DETR transformer/query detection architecture.
 
+The factory in `src/models.py` hardcodes those encoders. The `encoder` field in the YAML files is not read.
+
 ## Training and evaluation pipeline
 
 ```text
@@ -46,7 +48,9 @@ Roboflow COCO export
 checkpoint(s) ──► optional probability-averaging ensemble ──► inference/overlays
 ```
 
-Training uses Dice loss and Adam. The best checkpoint for each fold is selected by validation Dice. The default YAML configurations specify five folds, although only two SwinUNETR fold checkpoints are currently available locally.
+Training uses Dice loss and Adam. The best checkpoint for each fold is selected by validation Dice. The data loaders use `training.batch_size` from the selected YAML. Until this fix, `scripts/train.py` built both loaders with batch size 8 and ignored that field, so U-Net (YAML batch 64) and SwinUNETR (YAML batch 4) were not trained at the batch size written in their configs. The default YAML configurations specify five folds, although only two SwinUNETR fold checkpoints are currently available locally.
+
+`scripts/train.py` calls `wandb.init`. Set `WANDB_MODE=disabled` to train without a W&B account.
 
 ## Repository structure
 
@@ -154,5 +158,6 @@ The benchmark uses the 38-image test set and measures latency with a `1 × 3 × 
 - K-fold splitting is currently image-level. Filenames indicate that images may originate from common source videos, so related frames may occur in different folds. This creates a possible correlation-leakage risk; future evaluation should use grouped/video-level splitting.
 - The isolated test set contains only 38 images.
 - SwinUNETR currently has only two available fold checkpoints, so its local ensemble is 2-fold rather than 5-fold.
-- Dice and IoU are computed by the existing evaluator as averages of batch-level metrics.
-- The benchmark report does not record the hardware used for its latency measurements.
+- Dice and IoU are averages of per-batch scores. Each batch score is one Dice/IoU over every pixel in that batch. `scripts/generate_report.py` uses each model's YAML batch size, so the published U-Net number (batch 64, which is one batch on 38 images) and the SwinUNETR number (batch 4) are not the same aggregation. The metric code was not changed, and the table was not recomputed.
+- The latency timer in `scripts/generate_report.py` does not synchronize CUDA or MPS around the timed forwards. The hardware was not recorded, so those milliseconds are not a portable device measurement.
+- A missing mask file becomes an all-zero mask. That is silent, including for a path typo.
